@@ -36,13 +36,11 @@ jobs:
 
           if [ -z "$SDKMANAGER" ]; then
             echo "ERROR: sdkmanager tidak ditemukan."
-            find "$ANDROID_HOME" -type f -name sdkmanager
             exit 1
           fi
 
           echo "SDKMANAGER=$SDKMANAGER" >> "$GITHUB_ENV"
           echo "$(dirname "$SDKMANAGER")" >> "$GITHUB_PATH"
-          echo "Ditemukan: $SDKMANAGER"
 
       - name: Accept Android SDK licenses
         shell: bash
@@ -66,7 +64,7 @@ jobs:
 
       - name: Extract BUNGBOY ZIP
         run: |
-          ZIP_FILE="BUNGBOY-v1.1-NEON-BRANDING.zip"
+          ZIP_FILE="BUNGBOY-v1.2-MULTI-AUDIO.zip"
           test -f "$ZIP_FILE"
           mkdir source
           unzip -q "$ZIP_FILE" -d source
