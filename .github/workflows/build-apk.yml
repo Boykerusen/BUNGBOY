@@ -30,6 +30,11 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      - name: Set up Gradle 8.9
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
       - name: Locate Android SDK
         run: |
           echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
@@ -51,17 +56,16 @@ jobs:
             "platform-tools" \
             "platforms;android-35" \
             "build-tools;35.0.0" \
-            "cmake;3.22.1" \
-            "ndk;27.2.12479018"
+            "cmake;3.22.1"
 
-      - name: Extract BUNGBOY source
+      - name: Extract BUNGBOY ZIP
         run: |
           ZIP_FILE="BUNGBOY-v1.4.0-SYNTH-KICK-LAB.zip"
 
-          test -f "$ZIP_FILE" || {
-            echo "::error::ZIP tidak ditemukan"
+          if [ ! -f "$ZIP_FILE" ]; then
+            echo "::error::ZIP v1.4.0 tidak ditemukan di root"
             exit 1
-          }
+          fi
 
           mkdir -p extracted
           unzip -q "$ZIP_FILE" -d extracted
@@ -77,36 +81,39 @@ jobs:
 
           echo "PROJECT_DIR=$ROOT" >> "$GITHUB_ENV"
 
-      - name: Verify Gradle project
+      - name: Verify Gradle configuration
         run: |
-          test -f "$PROJECT_DIR/gradlew" || {
-            echo "::error::Gradle wrapper tidak ditemukan"
-            exit 1
-          }
+          test -f "$PROJECT_DIR/build.gradle.kts" || \
+          test -f "$PROJECT_DIR/build.gradle"
 
-          chmod +x "$PROJECT_DIR/gradlew"
+          test -f "$PROJECT_DIR/app/build.gradle.kts" || \
+          test -f "$PROJECT_DIR/app/build.gradle"
+
+          echo "Project: $PROJECT_DIR"
+          gradle --version
 
       - name: Build Debug APK
         working-directory: ${{ env.PROJECT_DIR }}
         run: |
-          ./gradlew --no-daemon --stacktrace assembleDebug
+          gradle --no-daemon --stacktrace assembleDebug
 
-      - name: Verify and prepare APK
+      - name: Verify APK
         run: |
           APK=$(find "$PROJECT_DIR/app/build/outputs/apk/debug" \
             -type f -name "*.apk" -print -quit)
 
-          test -n "$APK" || {
+          if [ -z "$APK" ]; then
             echo "::error::APK tidak ditemukan"
             exit 1
-          }
+          fi
 
           mkdir -p output
           cp "$APK" output/BUNGBOY-v1.4.0-SYNTH-KICK-LAB.apk
+
           sha256sum output/*.apk
           ls -lh output/*.apk
 
-      - name: Upload APK artifact
+      - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: BUNGBOY-ANDROID-APK-v1.4.0
