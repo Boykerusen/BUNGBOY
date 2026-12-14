@@ -18,7 +18,7 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup Java 17
+      - name: Setup Java
         uses: actions/setup-java@v5
         with:
           distribution: temurin
@@ -26,6 +26,10 @@ jobs:
 
       - name: Setup Android SDK
         uses: android-actions/setup-android@v3
+
+      - name: Accept Android SDK licenses
+        run: |
+          yes | sdkmanager --licenses || true
 
       - name: Install Android components
         run: |
@@ -54,7 +58,7 @@ jobs:
         working-directory: source
         run: gradle wrapper --gradle-version 8.9
 
-      - name: Build Android APK
+      - name: Build APK
         working-directory: source
         run: ./gradlew assembleDebug
 
