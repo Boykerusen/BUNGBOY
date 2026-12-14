@@ -6,84 +6,120 @@ on:
   push:
     branches:
       - main
+    paths:
+      - 'BUNGBOY-v1.4.0-SYNTH-KICK-LAB.zip'
+      - '.github/workflows/build-apk.yml'
 
 permissions:
   contents: read
 
+concurrency:
+  group: bungboy-android-build
+  cancel-in-progress: true
+
 jobs:
   build:
+    name: Build BUNGBOY APK
     runs-on: ubuntu-latest
-
-    env:
-      ANDROID_HOME: /usr/local/lib/android/sdk
-      ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+    timeout-minutes: 45
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup Java 17
-        uses: actions/setup-java@v5
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
 
-      - name: Locate Android SDK Manager
-        shell: bash
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK packages
         run: |
-          SDKMANAGER=$(find "$ANDROID_HOME/cmdline-tools" \
-            -type f -name sdkmanager -print -quit)
-
-          if [ -z "$SDKMANAGER" ]; then
-            echo "Android SDK Manager tidak ditemukan"
-            exit 1
-          fi
-
-          echo "SDKMANAGER=$SDKMANAGER" >> "$GITHUB_ENV"
-
-      - name: Accept Android licenses
-        run: |
-          yes | "$SDKMANAGER" --licenses || true
-
-      - name: Install Android SDK components
-        run: |
-          "$SDKMANAGER" --install \
+          yes | sdkmanager --licenses || true
+          sdkmanager \
             "platform-tools" \
             "platforms;android-35" \
             "build-tools;35.0.0" \
             "cmake;3.22.1" \
-            "ndk;27.0.12077973"
+            "ndk;27.2.12479018"
 
-      - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.9'
-
-      - name: Extract BUNGBOY v1.3.1
+      - name: Locate and extract BUNGBOY ZIP
         run: |
-          ZIP_FILE="BUNGBOY-v1.3.1-PRECISION-ANALYZER.zip"
-          test -f "$ZIP_FILE"
-          mkdir source
-          unzip -q "$ZIP_FILE" -d source
+          ZIP_FILE="BUNGBOY-v1.4.0-SYNTH-KICK-LAB.zip"
 
-      - name: Validate project
+          if [ ! -f "$ZIP_FILE" ]; then
+            echo "::error::ZIP source tidak ditemukan: $ZIP_FILE"
+            exit 1
+          fi
+
+          mkdir -p extracted
+          unzip -q "$ZIP_FILE" -d extracted
+
+          if [ ! -f "extracted/settings.gradle.kts" ] && \
+             [ ! -f "extracted/settings.gradle" ]; then
+            ROOT=$(find extracted -type f \
+              \( -name settings.gradle.kts -o -name settings.gradle \) \
+              -print -quit | xargs -r dirname)
+
+            if [ -z "$ROOT" ]; then
+              echo "::error::Gradle project tidak ditemukan"
+              exit 1
+            fi
+          else
+            ROOT="extracted"
+          fi
+
+          echo "PROJECT_DIR=$ROOT" >> "$GITHUB_ENV"
+          echo "Project ditemukan di: $ROOT"
+
+      - name: Verify project files
         run: |
-          test -f source/settings.gradle.kts
-          test -f source/app/build.gradle.kts
-          test -f source/app/src/main/AndroidManifest.xml
-          test -f source/app/src/main/java/com/boykrsn/bungboy/AudioAnalyzer.kt
+          test -f "$PROJECT_DIR/app/build.gradle.kts" || \
+          test -f "$PROJECT_DIR/app/build.gradle" || {
+            echo "::error::File Gradle aplikasi tidak ditemukan"
+            exit 1
+          }
 
-      - name: Generate Gradle Wrapper
-        working-directory: source
-        run: gradle wrapper --gradle-version 8.9
+          find "$PROJECT_DIR" -maxdepth 3 -type f | sort | head -100
 
-      - name: Build APK
-        working-directory: source
-        run: ./gradlew assembleDebug
+      - name: Prepare Gradle
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: |
+          chmod +x gradlew 2>/dev/null || true
 
-      - name: Upload APK
+          if [ ! -f gradlew ]; then
+            echo "::error::Gradle wrapper tidak ditemukan"
+            exit 1
+          fi
+
+      - name: Build Debug APK
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: |
+          ./gradlew --no-daemon --stacktrace assembleDebug
+
+      - name: Verify APK
+        run: |
+          APK=$(find "$PROJECT_DIR/app/build/outputs/apk/debug" \
+            -type f -name "*.apk" -print -quit)
+
+          if [ -z "$APK" ]; then
+            echo "::error::APK tidak ditemukan"
+            exit 1
+          fi
+
+          mkdir -p output
+          cp "$APK" output/BUNGBOY-v1.4.0-SYNTH-KICK-LAB.apk
+
+          sha256sum output/*.apk
+          ls -lh output/*.apk
+
+      - name: Upload BUNGBOY APK
         uses: actions/upload-artifact@v4
         with:
-          name: BUNGBOY-ANDROID-APK-v1.3.1
-          path: source/app/build/outputs/apk/debug/app-debug.apk
+          name: BUNGBOY-ANDROID-APK-v1.4.0
+          path: output/BUNGBOY-v1.4.0-SYNTH-KICK-LAB.apk
           if-no-files-found: error
+          retention-days: 14
