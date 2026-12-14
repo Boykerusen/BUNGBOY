@@ -6,9 +6,6 @@ on:
   push:
     branches:
       - main
-    paths:
-      - 'BUNGBOY-v1.4.0-SYNTH-KICK-LAB.zip'
-      - '.github/workflows/build-apk.yml'
 
 permissions:
   contents: read
@@ -33,90 +30,83 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+      - name: Locate Android SDK
+        run: |
+          echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$ANDROID_HOME" >> "$GITHUB_ENV"
 
       - name: Install Android SDK packages
         run: |
-          yes | sdkmanager --licenses || true
-          sdkmanager \
+          SDKMANAGER=$(find "$ANDROID_HOME/cmdline-tools" \
+            -type f -name sdkmanager -print -quit)
+
+          if [ -z "$SDKMANAGER" ]; then
+            echo "::error::sdkmanager tidak ditemukan"
+            exit 1
+          fi
+
+          yes | "$SDKMANAGER" --licenses || true
+
+          "$SDKMANAGER" \
             "platform-tools" \
             "platforms;android-35" \
             "build-tools;35.0.0" \
             "cmake;3.22.1" \
             "ndk;27.2.12479018"
 
-      - name: Locate and extract BUNGBOY ZIP
+      - name: Extract BUNGBOY source
         run: |
           ZIP_FILE="BUNGBOY-v1.4.0-SYNTH-KICK-LAB.zip"
 
-          if [ ! -f "$ZIP_FILE" ]; then
-            echo "::error::ZIP source tidak ditemukan: $ZIP_FILE"
+          test -f "$ZIP_FILE" || {
+            echo "::error::ZIP tidak ditemukan"
             exit 1
-          fi
+          }
 
           mkdir -p extracted
           unzip -q "$ZIP_FILE" -d extracted
 
-          if [ ! -f "extracted/settings.gradle.kts" ] && \
-             [ ! -f "extracted/settings.gradle" ]; then
-            ROOT=$(find extracted -type f \
-              \( -name settings.gradle.kts -o -name settings.gradle \) \
-              -print -quit | xargs -r dirname)
+          ROOT=$(find extracted -type f \
+            \( -name settings.gradle.kts -o -name settings.gradle \) \
+            -print -quit | xargs -r dirname)
 
-            if [ -z "$ROOT" ]; then
-              echo "::error::Gradle project tidak ditemukan"
-              exit 1
-            fi
-          else
-            ROOT="extracted"
+          if [ -z "$ROOT" ]; then
+            echo "::error::Gradle project tidak ditemukan"
+            exit 1
           fi
 
           echo "PROJECT_DIR=$ROOT" >> "$GITHUB_ENV"
-          echo "Project ditemukan di: $ROOT"
 
-      - name: Verify project files
+      - name: Verify Gradle project
         run: |
-          test -f "$PROJECT_DIR/app/build.gradle.kts" || \
-          test -f "$PROJECT_DIR/app/build.gradle" || {
-            echo "::error::File Gradle aplikasi tidak ditemukan"
+          test -f "$PROJECT_DIR/gradlew" || {
+            echo "::error::Gradle wrapper tidak ditemukan"
             exit 1
           }
 
-          find "$PROJECT_DIR" -maxdepth 3 -type f | sort | head -100
-
-      - name: Prepare Gradle
-        working-directory: ${{ env.PROJECT_DIR }}
-        run: |
-          chmod +x gradlew 2>/dev/null || true
-
-          if [ ! -f gradlew ]; then
-            echo "::error::Gradle wrapper tidak ditemukan"
-            exit 1
-          fi
+          chmod +x "$PROJECT_DIR/gradlew"
 
       - name: Build Debug APK
         working-directory: ${{ env.PROJECT_DIR }}
         run: |
           ./gradlew --no-daemon --stacktrace assembleDebug
 
-      - name: Verify APK
+      - name: Verify and prepare APK
         run: |
           APK=$(find "$PROJECT_DIR/app/build/outputs/apk/debug" \
             -type f -name "*.apk" -print -quit)
 
-          if [ -z "$APK" ]; then
+          test -n "$APK" || {
             echo "::error::APK tidak ditemukan"
             exit 1
-          fi
+          }
 
           mkdir -p output
           cp "$APK" output/BUNGBOY-v1.4.0-SYNTH-KICK-LAB.apk
-
           sha256sum output/*.apk
           ls -lh output/*.apk
 
-      - name: Upload BUNGBOY APK
+      - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: BUNGBOY-ANDROID-APK-v1.4.0
