@@ -36,7 +36,7 @@ jobs:
 
           if [ -z "$SDKMANAGER" ]; then
             echo "ERROR: sdkmanager tidak ditemukan."
-            find "$ANDROID_HOME" -maxdepth 4 -type f -name sdkmanager
+            find "$ANDROID_HOME" -type f -name sdkmanager
             exit 1
           fi
 
@@ -66,7 +66,7 @@ jobs:
 
       - name: Extract BUNGBOY ZIP
         run: |
-          ZIP_FILE="BUNGBOY-v1.0-ANDROID-STARTER.zip"
+          ZIP_FILE="BUNGBOY-v1.1-NEON-BRANDING.zip"
           test -f "$ZIP_FILE"
           mkdir source
           unzip -q "$ZIP_FILE" -d source
@@ -82,7 +82,7 @@ jobs:
         working-directory: source
         run: gradle wrapper --gradle-version 8.9
 
-      - name: Build APK
+      - name: Build Android APK
         working-directory: source
         run: ./gradlew assembleDebug
 
