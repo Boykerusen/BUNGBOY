@@ -24,19 +24,23 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
 
-      - name: Install Android SDK and CMake
+      - name: Install Android components
         run: |
           yes | sdkmanager --licenses
           sdkmanager \
             "platform-tools" \
             "platforms;android-35" \
             "build-tools;35.0.0" \
-            "cmake;3.22.1"
+            "cmake;3.22.1" \
+            "ndk;27.0.12077973"
 
       - name: Extract BUNGBOY ZIP
         run: |
@@ -45,17 +49,18 @@ jobs:
           mkdir source
           unzip -q "$ZIP_FILE" -d source
 
-      - name: Validate Android project
+      - name: Validate project
         run: |
           test -f source/settings.gradle.kts
           test -f source/app/build.gradle.kts
           test -f source/app/src/main/AndroidManifest.xml
+          test -f source/app/src/main/cpp/CMakeLists.txt
 
       - name: Generate Gradle Wrapper
         working-directory: source
         run: gradle wrapper --gradle-version 8.9
 
-      - name: Build APK
+      - name: Build Android APK
         working-directory: source
         run: ./gradlew assembleDebug
 
