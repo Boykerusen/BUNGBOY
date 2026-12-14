@@ -43,12 +43,10 @@ jobs:
           echo "$(dirname "$SDKMANAGER")" >> "$GITHUB_PATH"
 
       - name: Accept Android SDK licenses
-        shell: bash
         run: |
           yes | "$SDKMANAGER" --licenses || true
 
       - name: Install Android components
-        shell: bash
         run: |
           "$SDKMANAGER" --install \
             "platform-tools" \
@@ -64,7 +62,7 @@ jobs:
 
       - name: Extract BUNGBOY ZIP
         run: |
-          ZIP_FILE="BUNGBOY-v1.2-MULTI-AUDIO.zip"
+          ZIP_FILE="BUNGBOY-v1.3-SMART-ANALYZER.zip"
           test -f "$ZIP_FILE"
           mkdir source
           unzip -q "$ZIP_FILE" -d source
@@ -74,13 +72,13 @@ jobs:
           test -f source/settings.gradle.kts
           test -f source/app/build.gradle.kts
           test -f source/app/src/main/AndroidManifest.xml
-          test -f source/app/src/main/cpp/CMakeLists.txt
+          test -f source/app/src/main/java/com/boykrsn/bungboy/AudioAnalyzer.kt
 
       - name: Generate Gradle Wrapper
         working-directory: source
         run: gradle wrapper --gradle-version 8.9
 
-      - name: Build Android APK
+      - name: Build APK
         working-directory: source
         run: ./gradlew assembleDebug
 
