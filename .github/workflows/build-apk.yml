@@ -28,25 +28,24 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Find Android SDK Manager
+      - name: Locate Android SDK Manager
         shell: bash
         run: |
           SDKMANAGER=$(find "$ANDROID_HOME/cmdline-tools" \
             -type f -name sdkmanager -print -quit)
 
           if [ -z "$SDKMANAGER" ]; then
-            echo "ERROR: sdkmanager tidak ditemukan."
+            echo "Android SDK Manager tidak ditemukan"
             exit 1
           fi
 
           echo "SDKMANAGER=$SDKMANAGER" >> "$GITHUB_ENV"
-          echo "$(dirname "$SDKMANAGER")" >> "$GITHUB_PATH"
 
-      - name: Accept Android SDK licenses
+      - name: Accept Android licenses
         run: |
           yes | "$SDKMANAGER" --licenses || true
 
-      - name: Install Android components
+      - name: Install Android SDK components
         run: |
           "$SDKMANAGER" --install \
             "platform-tools" \
@@ -60,9 +59,9 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      - name: Extract BUNGBOY ZIP
+      - name: Extract BUNGBOY v1.3.1
         run: |
-          ZIP_FILE="BUNGBOY-v1.3-SMART-ANALYZER.zip"
+          ZIP_FILE="BUNGBOY-v1.3.1-PRECISION-ANALYZER.zip"
           test -f "$ZIP_FILE"
           mkdir source
           unzip -q "$ZIP_FILE" -d source
@@ -85,6 +84,6 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: BUNGBOY-ANDROID-APK
+          name: BUNGBOY-ANDROID-APK-v1.3.1
           path: source/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
