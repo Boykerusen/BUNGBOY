@@ -76,6 +76,17 @@ jobs:
           fi
           echo "PROJECT_DIR=$GITHUB_WORKSPACE/$ROOT" >> "$GITHUB_ENV"
 
+      - name: Apply source overlay
+        run: |
+          if ls overlay/*.zip > /dev/null 2>&1; then
+            for z in $(ls overlay/*.zip | sort); do
+              echo "Overlay: $z"
+              unzip -q -o "$z" -d "$PROJECT_DIR"
+            done
+          else
+            echo "Tidak ada overlay, memakai source apa adanya"
+          fi
+
       - name: Unpack sound effect parts
         run: |
           ASSETS="$PROJECT_DIR/app/src/main/assets"
