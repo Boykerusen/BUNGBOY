@@ -78,14 +78,33 @@ jobs:
 
       - name: Apply source overlay
         run: |
-          if ls overlay/*.zip > /dev/null 2>&1; then
-            for z in $(ls overlay/*.zip | sort); do
-              echo "Overlay: $z"
-              unzip -q -o "$z" -d "$PROJECT_DIR"
-            done
-          else
-            echo "Tidak ada overlay, memakai source apa adanya"
+          if ! ls overlay/*.zip > /dev/null 2>&1; then
+            echo "::error::Tidak ada overlay/*.zip di repo. Unggah overlay_t3.zip ke folder overlay/"
+            ls -la . overlay 2>&1 || true
+            exit 1
           fi
+          for z in $(ls overlay/*.zip | sort); do
+            echo "Overlay: $z"
+            unzip -q -o "$z" -d "$PROJECT_DIR"
+          done
+
+          KT="$PROJECT_DIR/app/src/main/java/com/boykrsn/bungboy"
+          for f in SfxPanel.kt SfxLibrary.kt SfxSettings.kt BeatGrid.kt; do
+            if [ ! -f "$KT/$f" ]; then
+              echo "::error::$f tidak ada setelah overlay diterapkan"
+              exit 1
+            fi
+          done
+          if ! grep -q "SfxPanel" "$KT/MainActivity.kt"; then
+            echo "::error::MainActivity.kt belum memuat SfxPanel (overlay tidak menimpa dengan benar)"
+            exit 1
+          fi
+
+          # Beri tanda versi supaya APK mudah dikenali dan bisa menimpa instalasi lama
+          GRADLE_APP="$PROJECT_DIR/app/build.gradle.kts"
+          sed -i 's/versionCode = 6/versionCode = 7/; s/versionName = "1.4.0"/versionName = "1.5.0-t3"/' "$GRADLE_APP"
+          grep -nE "versionCode|versionName" "$GRADLE_APP"
+          echo "Overlay Tahap 3 terpasang."
 
       - name: Unpack sound effect parts
         run: |
@@ -133,6 +152,7 @@ jobs:
           fi
           mkdir -p output
           cp "$APK" output/BUNGBOY-debug.apk
+          unzip -p output/BUNGBOY-debug.apk AndroidManifest.xml | strings | grep -m2 -E '1\.5\.0-t3|1\.4\.0' || true
           sha256sum output/*.apk
           ls -lh output/*.apk
           # Pastikan sound effect ikut terkemas di dalam APK
