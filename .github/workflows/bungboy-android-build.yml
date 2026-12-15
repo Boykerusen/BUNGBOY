@@ -125,6 +125,22 @@ jobs:
             grep -nE "versionCode|versionName" "$GRADLE_APP"
             echo "Overlay Tahap 4 terpasang."
           fi
+          # Tahap 5 (komposer + auto-mix)
+          if [ -f "$KT/AutoMixer.kt" ]; then
+            for f in SoundOps.kt ArrangementPlanner.kt Mixer.kt RemixPresets.kt; do
+              if [ ! -f "$KT/$f" ]; then
+                echo "::error::$f tidak ada setelah overlay Tahap 5 diterapkan"
+                exit 1
+              fi
+            done
+            if ! grep -q "AutoMixer" "$KT/RemixEngine.kt"; then
+              echo "::error::RemixEngine.kt belum memuat AutoMixer (overlay Tahap 5 tidak menimpa dengan benar)"
+              exit 1
+            fi
+            sed -i 's/versionCode = 8/versionCode = 9/; s/versionName = "1.6.0-t4"/versionName = "1.7.0-t5"/' "$GRADLE_APP"
+            grep -nE "versionCode|versionName" "$GRADLE_APP"
+            echo "Overlay Tahap 5 terpasang."
+          fi
           echo "Overlay Tahap 3 terpasang."
 
       - name: Unpack sound effect parts
