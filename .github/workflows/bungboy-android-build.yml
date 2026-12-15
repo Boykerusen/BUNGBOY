@@ -104,6 +104,27 @@ jobs:
           GRADLE_APP="$PROJECT_DIR/app/build.gradle.kts"
           sed -i 's/versionCode = 6/versionCode = 7/; s/versionName = "1.4.0"/versionName = "1.5.0-t3"/' "$GRADLE_APP"
           grep -nE "versionCode|versionName" "$GRADLE_APP"
+          # Tahap 4 (mesin remix): heap besar untuk memproses lagu penuh + versi baru
+          if [ -f "$KT/RemixPanel.kt" ]; then
+            for f in RemixEngine.kt Mixer.kt MasterChain.kt ArrangementPlanner.kt JJSynth.kt RemixPresets.kt; do
+              if [ ! -f "$KT/$f" ]; then
+                echo "::error::$f tidak ada setelah overlay Tahap 4 diterapkan"
+                exit 1
+              fi
+            done
+            if ! grep -q "RemixPanel" "$KT/MainActivity.kt"; then
+              echo "::error::MainActivity.kt belum memuat RemixPanel"
+              exit 1
+            fi
+            MANIFEST="$PROJECT_DIR/app/src/main/AndroidManifest.xml"
+            if ! grep -q 'largeHeap' "$MANIFEST"; then
+              sed -i 's|<application|<application android:largeHeap="true"|' "$MANIFEST"
+            fi
+            grep -n 'largeHeap' "$MANIFEST"
+            sed -i 's/versionCode = 7/versionCode = 8/; s/versionName = "1.5.0-t3"/versionName = "1.6.0-t4"/' "$GRADLE_APP"
+            grep -nE "versionCode|versionName" "$GRADLE_APP"
+            echo "Overlay Tahap 4 terpasang."
+          fi
           echo "Overlay Tahap 3 terpasang."
 
       - name: Unpack sound effect parts
