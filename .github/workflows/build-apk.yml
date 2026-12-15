@@ -1,4 +1,3 @@
-
 name: BUNGBOY Android APK Builder
 
 on:
@@ -35,60 +34,77 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      - name: Locate Android SDK
-        run: |
-          echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
-          echo "ANDROID_SDK_ROOT=$ANDROID_HOME" >> "$GITHUB_ENV"
-
       - name: Install Android SDK packages
         run: |
-          SDKMANAGER=$(find "$ANDROID_HOME/cmdline-tools" \
-            -type f -name sdkmanager -print -quit)
-
+          echo "ANDROID_SDK_ROOT=$ANDROID_HOME" >> "$GITHUB_ENV"
+          SDKMANAGER=$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager -print -quit)
           if [ -z "$SDKMANAGER" ]; then
             echo "::error::sdkmanager tidak ditemukan"
             exit 1
           fi
-
-          yes | "$SDKMANAGER" --licenses || true
-
+          yes | "$SDKMANAGER" --licenses > /dev/null || true
           "$SDKMANAGER" \
             "platform-tools" \
             "platforms;android-35" \
             "build-tools;35.0.0" \
-            "cmake;3.22.1"
+            "cmake;3.22.1" \
+            "ndk;27.0.12077973"
 
-      - name: Extract BUNGBOY ZIP
+      - name: Prepare project source
         run: |
-          ZIP_FILE="BUNGBOY-v1.4.0-SYNTH-KICK-LAB.zip"
-
-          if [ ! -f "$ZIP_FILE" ]; then
-            echo "::error::ZIP v1.4.0 tidak ditemukan di root"
-            exit 1
+          # Kasus 1: source sudah ada langsung di repo
+          if [ -f settings.gradle.kts ] || [ -f settings.gradle ]; then
+            echo "Source ditemukan langsung di repo"
+            echo "PROJECT_DIR=$GITHUB_WORKSPACE" >> "$GITHUB_ENV"
+            exit 0
           fi
 
+          # Kasus 2: source berupa ZIP di root repo (BUNGBOY*.zip)
+          ZIP_FILE=$(find . -maxdepth 1 -type f -iname 'BUNGBOY*.zip' -print -quit)
+          if [ -z "$ZIP_FILE" ]; then
+            echo "::error::Tidak ada settings.gradle(.kts) maupun BUNGBOY*.zip di root repo"
+            ls -la
+            exit 1
+          fi
+          echo "Mengekstrak: $ZIP_FILE"
           mkdir -p extracted
           unzip -q "$ZIP_FILE" -d extracted
-
-          ROOT=$(find extracted -type f \
-            \( -name settings.gradle.kts -o -name settings.gradle \) \
-            -print -quit | xargs -r dirname)
-
+          ROOT=$(find extracted -type f \( -name settings.gradle.kts -o -name settings.gradle \) -print -quit | xargs -r dirname)
           if [ -z "$ROOT" ]; then
-            echo "::error::Gradle project tidak ditemukan"
+            echo "::error::Gradle project tidak ditemukan di dalam ZIP"
             exit 1
           fi
+          echo "PROJECT_DIR=$GITHUB_WORKSPACE/$ROOT" >> "$GITHUB_ENV"
 
-          echo "PROJECT_DIR=$ROOT" >> "$GITHUB_ENV"
+      - name: Unpack sound effect parts
+        run: |
+          ASSETS="$PROJECT_DIR/app/src/main/assets"
+          mkdir -p "$ASSETS"
+          if ! ls sfx_parts/sfx_*.zip > /dev/null 2>&1; then
+            echo "::error::sfx_parts/sfx_*.zip tidak ditemukan"
+            exit 1
+          fi
+          for z in sfx_parts/sfx_*.zip; do
+            echo "Unzip $z"
+            unzip -q -o "$z" -d "$ASSETS"
+          done
+          cp sfx_parts/sfx_manifest.json "$ASSETS/sfx/manifest.json"
+
+          OGG_COUNT=$(find "$ASSETS/sfx" -type f -name '*.ogg' | wc -l)
+          MANIFEST_COUNT=$(python3 -c "import json;print(len(json.load(open('$ASSETS/sfx/manifest.json'))))")
+          echo "OGG di assets: $OGG_COUNT | entri manifest: $MANIFEST_COUNT"
+          if [ "$OGG_COUNT" != "$MANIFEST_COUNT" ]; then
+            echo "::error::Jumlah file OGG ($OGG_COUNT) tidak sama dengan manifest ($MANIFEST_COUNT)"
+            exit 1
+          fi
+          find "$ASSETS/sfx" -mindepth 1 -maxdepth 1 -type d | sort | while read d; do
+            echo "  $(basename "$d"): $(ls "$d" | wc -l) file"
+          done
 
       - name: Verify Gradle configuration
         run: |
-          test -f "$PROJECT_DIR/build.gradle.kts" || \
-          test -f "$PROJECT_DIR/build.gradle"
-
-          test -f "$PROJECT_DIR/app/build.gradle.kts" || \
-          test -f "$PROJECT_DIR/app/build.gradle"
-
+          test -f "$PROJECT_DIR/build.gradle.kts" || test -f "$PROJECT_DIR/build.gradle"
+          test -f "$PROJECT_DIR/app/build.gradle.kts" || test -f "$PROJECT_DIR/app/build.gradle"
           echo "Project: $PROJECT_DIR"
           gradle --version
 
@@ -99,24 +115,27 @@ jobs:
 
       - name: Verify APK
         run: |
-          APK=$(find "$PROJECT_DIR/app/build/outputs/apk/debug" \
-            -type f -name "*.apk" -print -quit)
-
+          APK=$(find "$PROJECT_DIR/app/build/outputs/apk/debug" -type f -name "*.apk" -print -quit)
           if [ -z "$APK" ]; then
             echo "::error::APK tidak ditemukan"
             exit 1
           fi
-
           mkdir -p output
-          cp "$APK" output/BUNGBOY-v1.4.0-SYNTH-KICK-LAB.apk
-
+          cp "$APK" output/BUNGBOY-debug.apk
           sha256sum output/*.apk
           ls -lh output/*.apk
+          # Pastikan sound effect ikut terkemas di dalam APK
+          SFX_IN_APK=$(unzip -l output/BUNGBOY-debug.apk | grep -c 'assets/sfx/.*\.ogg' || true)
+          echo "File OGG di dalam APK: $SFX_IN_APK"
+          if [ "$SFX_IN_APK" -lt 179 ]; then
+            echo "::error::Sound effect tidak lengkap di dalam APK ($SFX_IN_APK < 179)"
+            exit 1
+          fi
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: BUNGBOY-ANDROID-APK-v1.4.0
-          path: output/BUNGBOY-v1.4.0-SYNTH-KICK-LAB.apk
+          name: BUNGBOY-ANDROID-APK
+          path: output/BUNGBOY-debug.apk
           if-no-files-found: error
           retention-days: 14
