@@ -1,3 +1,4 @@
+
 name: BUNGBOY Android APK Builder
 
 on:
@@ -24,7 +25,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Set up JDK 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
@@ -35,14 +36,22 @@ jobs:
           gradle-version: '8.9'
 
       - name: Install Android SDK packages
+        shell: bash
         run: |
+          set -euo pipefail
+
           echo "ANDROID_SDK_ROOT=$ANDROID_HOME" >> "$GITHUB_ENV"
-          SDKMANAGER=$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager -print -quit)
+
+          SDKMANAGER=$(find "$ANDROID_HOME/cmdline-tools" \
+            -type f -name sdkmanager -print -quit)
+
           if [ -z "$SDKMANAGER" ]; then
             echo "::error::sdkmanager tidak ditemukan"
             exit 1
           fi
-          yes | "$SDKMANAGER" --licenses > /dev/null || true
+
+          yes | "$SDKMANAGER" --licenses >/dev/null || true
+
           "$SDKMANAGER" \
             "platform-tools" \
             "platforms;android-35" \
@@ -50,128 +59,221 @@ jobs:
             "cmake;3.22.1" \
             "ndk;27.0.12077973"
 
-      - name: Prepare project source
+      - name: Extract exact v1.5.0 source
+        shell: bash
         run: |
-          # Kasus 1: source sudah ada langsung di repo
-          if [ -f settings.gradle.kts ] || [ -f settings.gradle ]; then
-            echo "Source ditemukan langsung di repo"
-            echo "PROJECT_DIR=$GITHUB_WORKSPACE" >> "$GITHUB_ENV"
-            exit 0
-          fi
+          set -euo pipefail
 
-          # Kasus 2: source berupa ZIP di root repo (BUNGBOY*.zip)
-          ZIP_FILE=$(find . -maxdepth 1 -type f -iname 'BUNGBOY*.zip' -print -quit)
-          if [ -z "$ZIP_FILE" ]; then
-            echo "::error::Tidak ada settings.gradle(.kts) maupun BUNGBOY*.zip di root repo"
-            ls -la
+          ZIP_FILE="BUNGBOY-v1.5.0-COMPOSER-FOUNDATION.zip"
+
+          if [ ! -f "$ZIP_FILE" ]; then
+            echo "::error::ZIP source v1.5.0 tidak ditemukan"
+            ls -lah
             exit 1
           fi
-          echo "Mengekstrak: $ZIP_FILE"
+
           mkdir -p extracted
           unzip -q "$ZIP_FILE" -d extracted
-          ROOT=$(find extracted -type f \( -name settings.gradle.kts -o -name settings.gradle \) -print -quit | xargs -r dirname)
-          if [ -z "$ROOT" ]; then
-            echo "::error::Gradle project tidak ditemukan di dalam ZIP"
-            exit 1
-          fi
-          echo "PROJECT_DIR=$GITHUB_WORKSPACE/$ROOT" >> "$GITHUB_ENV"
 
-      - name: Apply source overlay
-        run: |
-          if ! ls overlay/*.zip > /dev/null 2>&1; then
-            echo "::error::Tidak ada overlay/*.zip di repo. Unggah overlay_t3.zip ke folder overlay/"
-            ls -la . overlay 2>&1 || true
+          mapfile -t SETTINGS_FILES < <(
+            find extracted -type f \
+              \( -name settings.gradle.kts -o -name settings.gradle \)
+          )
+
+          if [ "${#SETTINGS_FILES[@]}" -ne 1 ]; then
+            echo "::error::Harus ditemukan tepat satu root Gradle project"
+            printf '%s\n' "${SETTINGS_FILES[@]}"
             exit 1
           fi
-          for z in $(ls overlay/*.zip | sort); do
-            echo "Overlay: $z"
-            unzip -q -o "$z" -d "$PROJECT_DIR"
+
+          PROJECT_DIR="$(dirname "${SETTINGS_FILES[0]}")"
+
+          echo "PROJECT_DIR=$GITHUB_WORKSPACE/$PROJECT_DIR" >> "$GITHUB_ENV"
+
+          echo "Source utama: $PROJECT_DIR"
+
+      - name: Apply overlays T3 T4 T5
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          OVERLAY_DIR="overlay"
+
+          for name in overlay_t3.zip overlay_t4.zip overlay_t5.zip; do
+            ZIP="$OVERLAY_DIR/$name"
+
+            if [ ! -f "$ZIP" ]; then
+              echo "::error::Overlay tidak ditemukan: $ZIP"
+              ls -lah "$OVERLAY_DIR" || true
+              exit 1
+            fi
+
+            echo "Menerapkan $name"
+            unzip -q -o "$ZIP" -d "$PROJECT_DIR"
           done
 
           KT="$PROJECT_DIR/app/src/main/java/com/boykrsn/bungboy"
+
+          # Pemeriksaan T3
           for f in SfxPanel.kt SfxLibrary.kt SfxSettings.kt BeatGrid.kt; do
-            if [ ! -f "$KT/$f" ]; then
-              echo "::error::$f tidak ada setelah overlay diterapkan"
+            test -f "$KT/$f" || {
+              echo "::error::T3 gagal: $f tidak ditemukan"
               exit 1
-            fi
+            }
           done
-          if ! grep -q "SfxPanel" "$KT/MainActivity.kt"; then
-            echo "::error::MainActivity.kt belum memuat SfxPanel (overlay tidak menimpa dengan benar)"
+
+          grep -q "SfxPanel" "$KT/MainActivity.kt" || {
+            echo "::error::MainActivity belum mengintegrasikan SfxPanel"
             exit 1
-          fi
+          }
 
-          # Beri tanda versi supaya APK mudah dikenali dan bisa menimpa instalasi lama
-          GRADLE_APP="$PROJECT_DIR/app/build.gradle.kts"
-          sed -i 's/versionCode = 6/versionCode = 7/; s/versionName = "1.4.0"/versionName = "1.5.0-t3"/' "$GRADLE_APP"
-          grep -nE "versionCode|versionName" "$GRADLE_APP"
-          # Tahap 4 (mesin remix): heap besar untuk memproses lagu penuh + versi baru
-          if [ -f "$KT/RemixPanel.kt" ]; then
-            for f in RemixEngine.kt Mixer.kt MasterChain.kt ArrangementPlanner.kt JJSynth.kt RemixPresets.kt; do
-              if [ ! -f "$KT/$f" ]; then
-                echo "::error::$f tidak ada setelah overlay Tahap 4 diterapkan"
-                exit 1
-              fi
-            done
-            if ! grep -q "RemixPanel" "$KT/MainActivity.kt"; then
-              echo "::error::MainActivity.kt belum memuat RemixPanel"
+          # Pemeriksaan T4
+          for f in RemixEngine.kt Mixer.kt MasterChain.kt ArrangementPlanner.kt JJSynth.kt RemixPresets.kt; do
+            test -f "$KT/$f" || {
+              echo "::error::T4 gagal: $f tidak ditemukan"
               exit 1
-            fi
-            MANIFEST="$PROJECT_DIR/app/src/main/AndroidManifest.xml"
-            if ! grep -q 'largeHeap' "$MANIFEST"; then
-              sed -i 's|<application|<application android:largeHeap="true"|' "$MANIFEST"
-            fi
-            grep -n 'largeHeap' "$MANIFEST"
-            sed -i 's/versionCode = 7/versionCode = 8/; s/versionName = "1.5.0-t3"/versionName = "1.6.0-t4"/' "$GRADLE_APP"
-            grep -nE "versionCode|versionName" "$GRADLE_APP"
-            echo "Overlay Tahap 4 terpasang."
-          fi
-          # Tahap 5 (komposer + auto-mix)
-          if [ -f "$KT/AutoMixer.kt" ]; then
-            for f in SoundOps.kt ArrangementPlanner.kt Mixer.kt RemixPresets.kt; do
-              if [ ! -f "$KT/$f" ]; then
-                echo "::error::$f tidak ada setelah overlay Tahap 5 diterapkan"
-                exit 1
-              fi
-            done
-            if ! grep -q "AutoMixer" "$KT/RemixEngine.kt"; then
-              echo "::error::RemixEngine.kt belum memuat AutoMixer (overlay Tahap 5 tidak menimpa dengan benar)"
-              exit 1
-            fi
-            sed -i 's/versionCode = 8/versionCode = 9/; s/versionName = "1.6.0-t4"/versionName = "1.7.0-t5"/' "$GRADLE_APP"
-            grep -nE "versionCode|versionName" "$GRADLE_APP"
-            echo "Overlay Tahap 5 terpasang."
-          fi
-          echo "Overlay Tahap 3 terpasang."
+            }
+          done
 
-      - name: Unpack sound effect parts
+          grep -q "RemixPanel" "$KT/MainActivity.kt" || {
+            echo "::error::MainActivity belum mengintegrasikan RemixPanel"
+            exit 1
+          }
+
+          # Pemeriksaan T5
+          for f in AutoMixer.kt SoundOps.kt; do
+            test -f "$KT/$f" || {
+              echo "::error::T5 gagal: $f tidak ditemukan"
+              exit 1
+            }
+          done
+
+          grep -q "AutoMixer" "$KT/RemixEngine.kt" || {
+            echo "::error::RemixEngine belum mengintegrasikan AutoMixer"
+            exit 1
+          }
+
+          # Memastikan versi akhir konsisten
+          python3 - "$PROJECT_DIR" <<'PY'
+          import pathlib
+          import re
+          import sys
+
+          root = pathlib.Path(sys.argv[1])
+          gradle = root / "app/build.gradle.kts"
+
+          if not gradle.exists():
+              raise SystemExit("app/build.gradle.kts tidak ditemukan")
+
+          source = gradle.read_text()
+
+          source, code_count = re.subn(
+              r'(?m)^\s*versionCode\s*=\s*\d+\s*$',
+              '    versionCode = 9',
+              source
+          )
+
+          source, name_count = re.subn(
+              r'(?m)^\s*versionName\s*=\s*"[^"]*"\s*$',
+              '    versionName = "1.7.0-t5"',
+              source
+          )
+
+          if code_count != 1 or name_count != 1:
+              raise SystemExit(
+                  f"Format versi tidak dikenali: "
+                  f"versionCode={code_count}, versionName={name_count}"
+              )
+
+          gradle.write_text(source)
+
+          manifest = root / "app/src/main/AndroidManifest.xml"
+          xml = manifest.read_text()
+
+          if re.search(r'android:largeHeap\s*=', xml):
+              xml = re.sub(
+                  r'android:largeHeap\s*=\s*"[^"]*"',
+                  'android:largeHeap="true"',
+                  xml
+              )
+          else:
+              xml, count = re.subn(
+                  r'(<application\b)',
+                  r'\1 android:largeHeap="true"',
+                  xml,
+                  count=1
+              )
+              if count != 1:
+                  raise SystemExit("Tag application tidak ditemukan")
+
+          manifest.write_text(xml)
+
+          print("Versi akhir: 1.7.0-t5 (versionCode 9)")
+          print("largeHeap aktif")
+          PY
+
+          grep -nE "versionCode|versionName" "$PROJECT_DIR/app/build.gradle.kts"
+
+          echo "Semua overlay berhasil diperiksa."
+
+      - name: Unpack sound effects
+        shell: bash
         run: |
+          set -euo pipefail
+
           ASSETS="$PROJECT_DIR/app/src/main/assets"
           mkdir -p "$ASSETS"
-          if ! ls sfx_parts/sfx_*.zip > /dev/null 2>&1; then
-            echo "::error::sfx_parts/sfx_*.zip tidak ditemukan"
+
+          test -f sfx_parts/sfx_manifest.json || {
+            echo "::error::Manifest SFX tidak ditemukan"
+            exit 1
+          }
+
+          shopt -s nullglob
+          PARTS=(sfx_parts/sfx_*.zip)
+
+          if [ "${#PARTS[@]}" -eq 0 ]; then
+            echo "::error::ZIP sound effect tidak ditemukan"
             exit 1
           fi
-          for z in sfx_parts/sfx_*.zip; do
-            echo "Unzip $z"
+
+          for z in "${PARTS[@]}"; do
+            echo "Unpacking $z"
             unzip -q -o "$z" -d "$ASSETS"
           done
+
+          mkdir -p "$ASSETS/sfx"
           cp sfx_parts/sfx_manifest.json "$ASSETS/sfx/manifest.json"
 
           OGG_COUNT=$(find "$ASSETS/sfx" -type f -name '*.ogg' | wc -l)
-          MANIFEST_COUNT=$(python3 -c "import json;print(len(json.load(open('$ASSETS/sfx/manifest.json'))))")
-          echo "OGG di assets: $OGG_COUNT | entri manifest: $MANIFEST_COUNT"
-          if [ "$OGG_COUNT" != "$MANIFEST_COUNT" ]; then
-            echo "::error::Jumlah file OGG ($OGG_COUNT) tidak sama dengan manifest ($MANIFEST_COUNT)"
+
+          MANIFEST_COUNT=$(python3 -c \
+            "import json; print(len(json.load(open('$ASSETS/sfx/manifest.json'))))")
+
+          echo "OGG: $OGG_COUNT"
+          echo "Manifest: $MANIFEST_COUNT"
+
+          if [ "$OGG_COUNT" -ne "$MANIFEST_COUNT" ]; then
+            echo "::error::Jumlah OGG tidak sama dengan manifest"
             exit 1
           fi
-          find "$ASSETS/sfx" -mindepth 1 -maxdepth 1 -type d | sort | while read d; do
-            echo "  $(basename "$d"): $(ls "$d" | wc -l) file"
-          done
 
-      - name: Verify Gradle configuration
+          if [ "$OGG_COUNT" -lt 179 ]; then
+            echo "::error::Sound effect kurang dari 179 file"
+            exit 1
+          fi
+
+      - name: Verify project configuration
+        shell: bash
         run: |
-          test -f "$PROJECT_DIR/build.gradle.kts" || test -f "$PROJECT_DIR/build.gradle"
-          test -f "$PROJECT_DIR/app/build.gradle.kts" || test -f "$PROJECT_DIR/app/build.gradle"
+          set -euo pipefail
+
+          test -f "$PROJECT_DIR/settings.gradle.kts" \
+            || test -f "$PROJECT_DIR/settings.gradle"
+
+          test -f "$PROJECT_DIR/app/build.gradle.kts" \
+            || test -f "$PROJECT_DIR/app/build.gradle"
+
           echo "Project: $PROJECT_DIR"
           gradle --version
 
@@ -181,29 +283,45 @@ jobs:
           gradle --no-daemon --stacktrace assembleDebug
 
       - name: Verify APK
+        shell: bash
         run: |
-          APK=$(find "$PROJECT_DIR/app/build/outputs/apk/debug" -type f -name "*.apk" -print -quit)
+          set -euo pipefail
+
+          APK=$(find "$PROJECT_DIR/app/build/outputs/apk/debug" \
+            -type f -name "*.apk" -print -quit)
+
           if [ -z "$APK" ]; then
             echo "::error::APK tidak ditemukan"
             exit 1
           fi
+
+          AAPT="$ANDROID_HOME/build-tools/35.0.0/aapt"
+
+          "$AAPT" dump badging "$APK" > badging.txt
+
+          grep -q "versionCode='9'" badging.txt
+          grep -q "versionName='1.7.0-t5'" badging.txt
+
           mkdir -p output
-          cp "$APK" output/BUNGBOY-debug.apk
-          unzip -p output/BUNGBOY-debug.apk AndroidManifest.xml | strings | grep -m2 -E '1\.5\.0-t3|1\.4\.0' || true
-          sha256sum output/*.apk
-          ls -lh output/*.apk
-          # Pastikan sound effect ikut terkemas di dalam APK
-          SFX_IN_APK=$(unzip -l output/BUNGBOY-debug.apk | grep -c 'assets/sfx/.*\.ogg' || true)
-          echo "File OGG di dalam APK: $SFX_IN_APK"
-          if [ "$SFX_IN_APK" -lt 179 ]; then
-            echo "::error::Sound effect tidak lengkap di dalam APK ($SFX_IN_APK < 179)"
+          cp "$APK" output/BUNGBOY-1.7.0-t5.apk
+
+          SFX_COUNT=$(unzip -l output/BUNGBOY-1.7.0-t5.apk \
+            | grep -c 'assets/sfx/.*\.ogg' || true)
+
+          echo "SFX dalam APK: $SFX_COUNT"
+
+          if [ "$SFX_COUNT" -lt 179 ]; then
+            echo "::error::Sound effect tidak lengkap di APK"
             exit 1
           fi
+
+          sha256sum output/*.apk
+          ls -lh output/*.apk
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: BUNGBOY-ANDROID-APK
-          path: output/BUNGBOY-debug.apk
+          name: BUNGBOY-1.7.0-t5-ANDROID
+          path: output/BUNGBOY-1.7.0-t5.apk
           if-no-files-found: error
           retention-days: 14
