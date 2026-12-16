@@ -216,6 +216,47 @@ jobs:
 
           echo "Semua overlay berhasil diperiksa."
 
+      - name: Verify AudioQualityEvaluator source
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          FILE="$PROJECT_DIR/app/src/main/java/com/boykrsn/bungboy/AudioQualityEvaluator.kt"
+
+          if [ ! -f "$FILE" ]; then
+            echo "::error::AudioQualityEvaluator.kt tidak ditemukan"
+            exit 1
+          fi
+
+          echo "=== Lokasi file ==="
+          echo "$FILE"
+
+          echo "=== Semua file AudioQualityEvaluator.kt ==="
+          find "$PROJECT_DIR" -name "AudioQualityEvaluator.kt" -print
+
+          echo "=== Pemeriksaan sumOf ==="
+          if grep -n "sumOf" "$FILE"; then
+            echo "::error::Masih ditemukan sumOf di AudioQualityEvaluator.kt"
+            echo "::error::Periksa ZIP utama dan overlay T3/T4/T5."
+            exit 1
+          else
+            echo "OK: tidak ada sumOf"
+          fi
+
+          echo "=== Baris 185-205 ==="
+          nl -ba "$FILE" | sed -n '185,205p'
+
+          echo "=== SHA256 ==="
+          sha256sum "$FILE"
+
+          echo "=== Pemeriksaan seluruh source Kotlin ==="
+          if grep -R -n "sumOf" "$PROJECT_DIR/app/src/main" \
+            --include="*.kt"; then
+            echo "PERINGATAN: sumOf masih ada di file Kotlin lain."
+          else
+            echo "Tidak ditemukan sumOf di source Kotlin."
+          fi
+
       - name: Unpack sound effects
         shell: bash
         run: |
