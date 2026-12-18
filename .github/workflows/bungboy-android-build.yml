@@ -364,7 +364,7 @@ jobs:
           mkdir -p output
           cp "$APK" output/BUNGBOY-1.7.1-t6.apk
 
-          SFX_COUNT=$(unzip -l output/BUNGBOY-1.7.0-t5.apk \
+          SFX_COUNT=$(unzip -l output/BUNGBOY-1.7.1-t6.apk \
             | grep -c 'assets/sfx/.*\.ogg' || true)
 
           echo "SFX dalam APK: $SFX_COUNT"
@@ -381,6 +381,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: BUNGBOY-1.7.1-t6-ANDROID
-          path: output/BUNGBOY-1.7.0-t5.apk
+          path: output/BUNGBOY-1.7.1-t6.apk
           if-no-files-found: error
           retention-days: 14
