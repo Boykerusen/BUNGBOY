@@ -21,27 +21,7 @@ jobs:
           set -euo pipefail
           mkdir extracted
           unzip -q BUNGBOY-v1.5.0-COMPOSER-FOUNDATION.zip -d extracted
-          mapfile -t settings < <(find extracted -type f | grep -E '/settings.gradle(\\.kts)?
-          test "${#settings[@]}" -eq 1
-          project="$(dirname "${settings[0]}")"
-          for z in overlay/overlay_t3.zip overlay/overlay_t4.zip overlay/overlay_t5.zip; do
-            unzip -q -o "$z" -d "$project"
-          done
-          mkdir -p audit-export
-          cp -R "$project/app/src/main/java/com/boykrsn/bungboy" audit-export/
-          cp "$project/app/build.gradle.kts" audit-export/ 2>/dev/null || true
-          cp "$project/settings.gradle.kts" audit-export/ 2>/dev/null || true
-          cp "$project/gradle/libs.versions.toml" audit-export/ 2>/dev/null || true
-          find audit-export -type f | sort
-
-      - name: Upload merged Kotlin source
-        uses: actions/upload-artifact@v4
-        with:
-          name: BUNGBOY-MERGED-SOURCE-AUDIT
-          path: audit-export/
-          if-no-files-found: error
-          retention-days: 7
- || true)
+          mapfile -t settings < <(find extracted -type f -name settings.gradle.kts -print -o -name settings.gradle -print)
           test "${#settings[@]}" -eq 1
           project="$(dirname "${settings[0]}")"
           for z in overlay/overlay_t3.zip overlay/overlay_t4.zip overlay/overlay_t5.zip; do
