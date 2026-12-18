@@ -28,6 +28,7 @@ jobs:
           for z in overlay/overlay_t3.zip overlay/overlay_t4.zip overlay/overlay_t5.zip; do
             unzip -q -o "$z" -d "$project"
           done
+          python3 scripts/apply_t6.py "$project"
           mkdir -p audit-export
           cp -R "$project/app/src/main/java/com/boykrsn/bungboy" audit-export/
           cp "$project/app/build.gradle.kts" audit-export/ 2>/dev/null || true
