@@ -6,6 +6,7 @@ on:
   push:
     branches:
       - main
+      - chatgpt-write-access-test-2026-12-18
 
 permissions:
   contents: read
@@ -112,6 +113,8 @@ jobs:
             unzip -q -o "$ZIP" -d "$PROJECT_DIR"
           done
 
+          python3 scripts/apply_t6.py "$PROJECT_DIR"
+
           KT="$PROJECT_DIR/app/src/main/java/com/boykrsn/bungboy"
 
           # Pemeriksaan T3
@@ -169,13 +172,13 @@ jobs:
 
           source, code_count = re.subn(
               r'(?m)^\s*versionCode\s*=\s*\d+\s*$',
-              '    versionCode = 9',
+              '    versionCode = 10',
               source
           )
 
           source, name_count = re.subn(
               r'(?m)^\s*versionName\s*=\s*"[^"]*"\s*$',
-              '    versionName = "1.7.0-t5"',
+              '    versionName = "1.7.1-t6"',
               source
           )
 
@@ -208,7 +211,7 @@ jobs:
 
           manifest.write_text(xml)
 
-          print("Versi akhir: 1.7.0-t5 (versionCode 9)")
+          print("Versi akhir: 1.7.1-t6 (versionCode 10)")
           print("largeHeap aktif")
           PY
 
@@ -340,11 +343,11 @@ jobs:
 
           "$AAPT" dump badging "$APK" > badging.txt
 
-          grep -q "versionCode='9'" badging.txt
-          grep -q "versionName='1.7.0-t5'" badging.txt
+          grep -q "versionCode='10'" badging.txt
+          grep -q "versionName='1.7.1-t6'" badging.txt
 
           mkdir -p output
-          cp "$APK" output/BUNGBOY-1.7.0-t5.apk
+          cp "$APK" output/BUNGBOY-1.7.1-t6.apk
 
           SFX_COUNT=$(unzip -l output/BUNGBOY-1.7.0-t5.apk \
             | grep -c 'assets/sfx/.*\.ogg' || true)
@@ -362,7 +365,7 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: BUNGBOY-1.7.0-t5-ANDROID
+          name: BUNGBOY-1.7.1-t6-ANDROID
           path: output/BUNGBOY-1.7.0-t5.apk
           if-no-files-found: error
           retention-days: 14
