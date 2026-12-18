@@ -156,6 +156,21 @@ jobs:
             exit 1
           }
 
+          grep -q "BAGIKAN / SIMPAN SALINAN" "$KT/RemixPanel.kt" || {
+            echo "::error::T6 tombol berbagi belum diterapkan"
+            exit 1
+          }
+
+          grep -q "savedUri: Uri?" "$KT/RemixEngine.kt" || {
+            echo "::error::T6 MediaStore URI belum diterapkan"
+            exit 1
+          }
+
+          grep -q "bassBoostDb: Double" "$KT/AutoMixer.kt" || {
+            echo "::error::T6 auto-mix belum memakai bass boost render"
+            exit 1
+          }
+
           # Memastikan versi akhir konsisten
           python3 - "$PROJECT_DIR" <<'PY'
           import pathlib
