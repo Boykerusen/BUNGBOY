@@ -114,6 +114,7 @@ jobs:
           done
 
           python3 scripts/apply_t6.py "$PROJECT_DIR"
+          python3 scripts/apply_t7.py "$PROJECT_DIR"
 
           KT="$PROJECT_DIR/app/src/main/java/com/boykrsn/bungboy"
 
@@ -187,13 +188,13 @@ jobs:
 
           source, code_count = re.subn(
               r'(?m)^\s*versionCode\s*=\s*\d+\s*$',
-              '    versionCode = 10',
+              '    versionCode = 11',
               source
           )
 
           source, name_count = re.subn(
               r'(?m)^\s*versionName\s*=\s*"[^"]*"\s*$',
-              '    versionName = "1.7.1-t6"',
+              '    versionName = "1.7.2-t7"',
               source
           )
 
@@ -226,7 +227,7 @@ jobs:
 
           manifest.write_text(xml)
 
-          print("Versi akhir: 1.7.1-t6 (versionCode 10)")
+          print("Versi akhir: 1.7.2-t7 (versionCode 10)")
           print("largeHeap aktif")
           PY
 
@@ -358,13 +359,13 @@ jobs:
 
           "$AAPT" dump badging "$APK" > badging.txt
 
-          grep -q "versionCode='10'" badging.txt
-          grep -q "versionName='1.7.1-t6'" badging.txt
+          grep -q "versionCode='11'" badging.txt
+          grep -q "versionName='1.7.2-t7'" badging.txt
 
           mkdir -p output
-          cp "$APK" output/BUNGBOY-1.7.1-t6.apk
+          cp "$APK" output/BUNGBOY-1.7.2-t7.apk
 
-          SFX_COUNT=$(unzip -l output/BUNGBOY-1.7.1-t6.apk \
+          SFX_COUNT=$(unzip -l output/BUNGBOY-1.7.2-t7.apk \
             | grep -c 'assets/sfx/.*\.ogg' || true)
 
           echo "SFX dalam APK: $SFX_COUNT"
@@ -380,7 +381,7 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: BUNGBOY-1.7.1-t6-ANDROID
-          path: output/BUNGBOY-1.7.1-t6.apk
+          name: BUNGBOY-1.7.2-t7-ANDROID
+          path: output/BUNGBOY-1.7.2-t7.apk
           if-no-files-found: error
           retention-days: 14
